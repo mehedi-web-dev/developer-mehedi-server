@@ -116,6 +116,26 @@ export async function createProject(req, res, next) {
       return sendError(res, `Slug "${targetSlug}" is already in use by another project`, 409);
     }
 
+    const parsedTechnologies = Array.isArray(technologies)
+      ? technologies
+          .flatMap((t) =>
+            typeof t === 'string' && t.includes(',')
+              ? t.split(',').map((s) => s.trim())
+              : String(t).trim()
+          )
+          .filter(Boolean)
+      : typeof technologies === 'string'
+      ? technologies.split(',').map((s) => s.trim()).filter(Boolean)
+      : [];
+
+    let parsedCompletionDate = null;
+    if (completionDate) {
+      const d = new Date(completionDate);
+      if (!isNaN(d.getTime())) {
+        parsedCompletionDate = d;
+      }
+    }
+
     const project = await Project.create({
       title: title.trim(),
       slug: targetSlug,
@@ -124,17 +144,18 @@ export async function createProject(req, res, next) {
       description: description.trim(),
       thumbnail: thumbnail.trim(),
       gallery: Array.isArray(gallery) ? gallery.map((g) => String(g).trim()).filter(Boolean) : [],
-      technologies: Array.isArray(technologies) ? technologies.map((t) => String(t).trim()).filter(Boolean) : [],
+      technologies: parsedTechnologies,
       liveUrl: liveUrl ? String(liveUrl).trim() : '',
       githubUrl: githubUrl ? String(githubUrl).trim() : '',
       featured: Boolean(featured),
       published: published !== undefined ? Boolean(published) : true,
-      completionDate: completionDate ? new Date(completionDate) : null,
-      order: Number(order) || 0,
+      completionDate: parsedCompletionDate,
+      order: Number.isFinite(Number(order)) ? Math.round(Number(order)) : 0,
     });
 
     return sendSuccess(res, project, 201, 'Project created successfully');
   } catch (error) {
+    console.error('[Admin Project Controller] createProject error:', error);
     return next(error);
   }
 }
@@ -192,21 +213,37 @@ export async function updateProject(req, res, next) {
       project.gallery = Array.isArray(gallery) ? gallery.map((g) => String(g).trim()).filter(Boolean) : [];
     }
     if (technologies !== undefined) {
-      project.technologies = Array.isArray(technologies) ? technologies.map((t) => String(t).trim()).filter(Boolean) : [];
+      project.technologies = Array.isArray(technologies)
+        ? technologies
+            .flatMap((t) =>
+              typeof t === 'string' && t.includes(',')
+                ? t.split(',').map((s) => s.trim())
+                : String(t).trim()
+            )
+            .filter(Boolean)
+        : typeof technologies === 'string'
+        ? technologies.split(',').map((s) => s.trim()).filter(Boolean)
+        : [];
     }
     if (liveUrl !== undefined) project.liveUrl = String(liveUrl).trim();
     if (githubUrl !== undefined) project.githubUrl = String(githubUrl).trim();
     if (featured !== undefined) project.featured = Boolean(featured);
     if (published !== undefined) project.published = Boolean(published);
     if (completionDate !== undefined) {
-      project.completionDate = completionDate ? new Date(completionDate) : null;
+      if (completionDate) {
+        const d = new Date(completionDate);
+        project.completionDate = !isNaN(d.getTime()) ? d : null;
+      } else {
+        project.completionDate = null;
+      }
     }
-    if (order !== undefined) project.order = Number(order) || 0;
+    if (order !== undefined) project.order = Number.isFinite(Number(order)) ? Math.round(Number(order)) : 0;
 
     await project.save();
 
     return sendSuccess(res, project, 200, 'Project updated successfully');
   } catch (error) {
+    console.error('[Admin Project Controller] updateProject error:', error);
     return next(error);
   }
 }
