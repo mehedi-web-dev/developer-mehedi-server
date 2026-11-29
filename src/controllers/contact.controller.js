@@ -67,21 +67,26 @@ export async function submitContact(req, res, next) {
       status: 'new',
     });
 
-    // 4. Dispatch email notification asynchronously (without blocking response)
-    sendContactNotification({
-      name: name.trim(),
-      email: trimmedEmail,
-      subject: subject.trim(),
-      message: trimmedMessage,
-    }).catch((err) => {
+    // 4. Dispatch email notification and log status
+    let emailStatus = { sent: false };
+    try {
+      emailStatus = await sendContactNotification({
+        name: name.trim(),
+        email: trimmedEmail,
+        subject: subject.trim(),
+        message: trimmedMessage,
+      });
+      console.log('[Contact Controller] Email dispatch status:', emailStatus);
+    } catch (err) {
       console.error('[Contact Controller] Email dispatch error:', err.message);
-    });
+    }
 
     return res.status(201).json({
       success: true,
       message: 'Thank you for reaching out! Your message has been received.',
       data: {
         id: savedContact._id,
+        emailSent: emailStatus.sent,
       },
     });
   } catch (error) {
