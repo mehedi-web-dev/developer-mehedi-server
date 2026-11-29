@@ -1,0 +1,44 @@
+name: Deploy Backend to cPanel
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Package Backend Files
+        run: |
+          tar --exclude='.git' --exclude='.github' --exclude='node_modules' -czf deploy-backend.tar.gz src index.js package.json package-lock.json
+
+      - name: Upload Backend Archive to cPanel
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.CPANEL_HOST }}
+          username: ${{ secrets.CPANEL_USER }}
+          password: ${{ secrets.CPANEL_PASSWORD }}
+          port: ${{ secrets.CPANEL_PORT || 99 }}
+          source: "deploy-backend.tar.gz"
+          target: "~/api.mehedihasanbd.com"
+
+      - name: Extract, Install Dependencies & Restart Server
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.CPANEL_HOST }}
+          username: ${{ secrets.CPANEL_USER }}
+          password: ${{ secrets.CPANEL_PASSWORD }}
+          port: ${{ secrets.CPANEL_PORT || 99 }}
+          script: |
+            cd ~/api.mehedihasanbd.com
+            tar -xzf deploy-backend.tar.gz
+            rm -f deploy-backend.tar.gz
+            chmod -R u+rwX,go+rX ~/api.mehedihasanbd.com
+            npm install --production
+            mkdir -p tmp
+            touch tmp/restart.txt
