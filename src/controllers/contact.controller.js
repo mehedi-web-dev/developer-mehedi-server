@@ -1,11 +1,12 @@
-import { Contact } from '../models/Contact.js';
+﻿import { Contact } from '../models/Contact.js';
 import { sendError } from '../utils/response.js';
+import { sendContactNotification } from '../services/email.service.js';
 
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * POST /api/contact
- * Public inquiry form submission with validation and anti-spam protection.
+ * Public inquiry form submission with validation, persistence, anti-spam, and email notification.
  */
 export async function submitContact(req, res, next) {
   try {
@@ -58,7 +59,7 @@ export async function submitContact(req, res, next) {
     }
 
     // 3. Persist inquiry in database
-    await Contact.create({
+    const savedContact = await Contact.create({
       name: name.trim(),
       email: trimmedEmail,
       subject: subject.trim(),
@@ -66,13 +67,25 @@ export async function submitContact(req, res, next) {
       status: 'new',
     });
 
+    // 4. Dispatch email notification asynchronously (without blocking response)
+    sendContactNotification({
+      name: name.trim(),
+      email: trimmedEmail,
+      subject: subject.trim(),
+      message: trimmedMessage,
+    }).catch((err) => {
+      console.error('[Contact Controller] Email dispatch error:', err.message);
+    });
+
     return res.status(201).json({
       success: true,
       message: 'Thank you for reaching out! Your message has been received.',
+      data: {
+        id: savedContact._id,
+      },
     });
   } catch (error) {
     console.error('[Contact Error]:', error.message);
-    // Never expose MongoDB internal connection or syntax errors to client
     return sendError(res, 'Unable to process your inquiry at this moment. Please try again later.', 500);
   }
 }
